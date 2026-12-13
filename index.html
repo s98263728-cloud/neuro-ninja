@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#F2F3F5">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="СЕКТОР-01">
+  <meta name="application-name" content="СЕКТОР-01">
+  <meta name="format-detection" content="telephone=no">
+  <title>СЕКТОР-01 — симулятор эволюции боевого ИИ</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Три модели и кнопка сброса не должны выходить за 9:16 на телефоне. */
+    .lab-mini-row { flex-wrap: wrap; }
+    .model-switch { flex-wrap: wrap; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .model-switch .model-btn { min-width: 0; }
+
+    /* ПАКТ СЛОЖНОСТИ */
+    .boss-switch { flex-wrap: wrap; }
+    .pact-grid { display: flex; flex-direction: column; gap: 6px; }
+    .pact {
+      display: flex; align-items: center; gap: 8px; min-height: 34px;
+      padding: 6px 9px; border: 1px solid rgba(43,47,51,.2);
+      background: #FFFFFF; cursor: pointer;
+    }
+    .pact input {
+      width: 15px; height: 15px; margin: 0; accent-color: #C1121F; flex: none;
+    }
+    .pact .pact-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .pact b { font: 700 8.5px ui-monospace, Consolas, monospace; color: #1E2124; letter-spacing: .02em; }
+    .pact span { font: 600 7px ui-monospace, Consolas, monospace; color: rgba(43,47,51,.58); }
+    .pact em { margin-left: auto; font: 700 7.5px ui-monospace, Consolas, monospace; color: #B3262E; font-style: normal; }
+    .pact-note { margin-top: 6px; font: 600 7px ui-monospace, Consolas, monospace; color: rgba(43,47,51,.5); }
+
+    /* БОСС-РАШ */
+    .boss-btn.rush { border-color: rgba(179,38,46,.45); }
+    .boss-btn.rush.selected { background: #B3262E; color: #FFFFFF; }
+    .boss-btn.rush.selected .b-hint, .boss-btn.rush.selected .b-stage { color: rgba(255,255,255,.8); }
+    .boss-btn.rush.locked { border-style: dashed; }
+
+    /* Легендарные эволюции и оверлей бесплатного протокола */
+    .draft.legendary {
+      border: 1px solid #C1121F; background: #FFF5F4;
+      box-shadow: inset 0 0 0 1px rgba(201,162,39,.45);
+    }
+    .draft.legendary .tag { color: #8A5B00; }
+    .draft.legendary b { color: #A00F1A; }
+    .owned-item.evolution { border-left: 2px solid #C9A227; background: #FFF8EC; }
+    .owned-item.evolution b { color: #A00F1A; }
+    .rush-card {
+      width: min(92%, 430px); max-height: 86%; overflow: auto;
+      background: #F2F3F5; border: 1px solid rgba(43,47,51,.35);
+      padding: 14px; box-shadow: 0 18px 44px rgba(30,33,36,.28);
+    }
+    .rush-card h2 { margin: 4px 0 8px; font-size: 16px; letter-spacing: .06em; }
+    .rush-card p { margin: 0 0 10px; font-size: 9px; line-height: 1.45; color: rgba(43,47,51,.7); }
+    .rush-card .kicker { font: 700 8px ui-monospace, Consolas, monospace; color: #B3262E; letter-spacing: .12em; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="frame">
+      <div class="frame-caption cap-top">ПОЛИГОН 9:16 // КРАШ-ТЕСТ</div>
+
+      <main id="stage" aria-label="Инженерный полигон">
+        <canvas id="game" aria-label="Арена краш-теста"></canvas>
+
+        <div id="hud" class="hidden" aria-live="off">
+          <div class="hud-top">
+            <div class="boss-plate">
+              <div class="boss-row">
+                <span class="tag">ЦЕЛЬ</span>
+                <b class="boss-name" id="bossName">СЕКТОР-01 // ЭТАП 1</b>
+                <span id="phaseLabel" class="phase">ФАЗА I</span>
+              </div>
+              <div class="bar boss"><i id="bossFill"></i></div>
+            </div>
+            <div class="hud-btns">
+              <button id="speedBtn" class="mini-btn" type="button" aria-label="Скорость боя">1x</button>
+              <button id="soundBtn" class="mini-btn" type="button" aria-label="Звук">ЗВК</button>
+              <button id="pauseBtn" class="mini-btn" type="button" aria-label="Пауза">II</button>
+            </div>
+          </div>
+          <div class="hud-sub">
+            <div class="hp-wrap life-wrap" id="lifeWrap">
+              <span class="micro">БОЕЦ</span>
+              <span class="life-pip" id="lifePip" aria-hidden="true"></span>
+              <b id="lifeNum" class="num life-num">1 ЖИЗНЬ</b>
+              <span id="shieldTag" class="shield-tag hidden">ЩИТ // 1</span>
+            </div>
+            <div class="data-wrap">
+              <span class="micro">ДАННЫЕ</span>
+              <b id="dataNum" class="num">0000</b>
+            </div>
+          </div>
+          <div class="hud-ult" id="ultWrap">
+            <span class="micro">СПЕЦМОДУЛЬ</span>
+            <b id="ultName" class="ult-name">—</b>
+            <div class="ult-meter"><i id="ultFill"></i></div>
+            <span id="ultState" class="ult-state">ГОТОВ</span>
+          </div>
+          <button id="emergencyBtn" class="emg-btn" type="button" aria-label="Экстренный сброс — рывок в безопасную точку">
+            <span class="emg-stripe" aria-hidden="true"></span>
+            <span class="emg-copy">
+              <b class="emg-title">ЭКСТРЕННЫЙ СБРОС</b>
+              <span class="emg-sub">DASH // <b id="emgCd">ГОТОВ</b></span>
+            </span>
+            <span class="emg-key" aria-hidden="true">DASH</span>
+            <span class="emg-meter"><i id="emgFill"></i></span>
+          </button>
+        </div>
+
+        <section id="lab" class="sheet hidden" aria-label="Лаборатория ИИ">
+          <div class="sheet-inner">
+            <div class="sheet-bar" aria-hidden="true"><span></span></div>
+            <header class="lab-head">
+              <div>
+                <div class="kicker">ИНЖЕНЕРНЫЙ ПОЛИГОН // ИИ-БОЕЦ</div>
+                <h1>ЛАБОРАТОРИЯ ИИ</h1>
+              </div>
+              <div class="lab-head-side">
+                <div class="level-chip">
+                  <span>УРОВЕНЬ</span>
+                  <b id="labLevel">1</b>
+                </div>
+                <div class="lab-mini-row">
+                  <button id="resetBtn" class="reset-btn" type="button" title="Сбросить весь прогресс">СБРОС ПРОГРЕССА</button>
+                </div>
+              </div>
+            </header>
+
+            <div class="model-switch" id="modelSwitch" role="tablist" aria-label="Боевые модели"></div>
+
+            <div class="boss-block">
+              <div class="boss-head">
+                <span class="boss-title">ЦЕПОЧКА БОССОВ // ПОЛИГОН</span>
+                <span id="labCircle" class="circle-chip">КРУГ 1</span>
+              </div>
+              <div class="boss-switch" id="bossSwitch" role="tablist" aria-label="Боссы полигона"></div>
+            </div>
+
+            <div class="lab-res">
+              <div class="res"><span>ОЧКИ ДАННЫХ</span><b id="labData">0</b></div>
+              <div class="res"><span>ОПЫТ</span><b id="labXp">0/3</b></div>
+              <div class="res"><span>ПОБЕД</span><b id="labWins">0</b></div>
+            </div>
+
+            <button id="pendingNotice" class="pending-note hidden" type="button">
+              ПОВЫШЕНИЕ УРОВНЯ // ВЫБЕРИТЕ ПРОТОКОЛ <span>V</span>
+            </button>
+
+            <div class="lab-scroll" id="labScroll">
+              <section class="block" id="blockPacts">
+                <div class="block-head"><h2>ПАКТ СЛОЖНОСТИ</h2><span>БОНУС К НАГРАДЕ ДАННЫХ</span></div>
+                <div id="pactArea" class="pact-grid"></div>
+                <div id="pactNote" class="pact-note"></div>
+              </section>
+
+              <section class="block" id="blockModules">
+                <div class="block-head"><h2>МОДУЛИ МОДЕЛИ</h2><span>ПОСТОЯННЫЕ УЛУЧШЕНИЯ</span></div>
+                <div id="upgradeList" class="up-list"></div>
+              </section>
+
+              <section class="block">
+                <div class="block-head"><h2>СПЕЦМОДУЛИ</h2><span>УЛЬТА // 1 НА БОЙ</span></div>
+                <div id="ultList" class="ult-list"></div>
+              </section>
+
+              <section class="block" id="blockProtocols">
+                <div class="block-head"><h2>ПРОТОКОЛЫ</h2><span>МОДИФИКАТОРЫ ИИ</span></div>
+                <div id="protocolArea"></div>
+              </section>
+
+              <p class="lab-stamp">AI BUILD 0.1 // ПРОГРЕСС СОХРАНЯЕТСЯ ЛОКАЛЬНО</p>
+            </div>
+
+            <footer class="lab-foot">
+              <div class="foot-meta">
+                <span class="micro">СЛЕДУЮЩАЯ ЦЕЛЬ</span>
+                <b><span id="footBossName">СЕКТОР-01</span> <span id="footBossLvl">ЭТАП 1</span></b>
+              </div>
+              <button id="startBtn" class="btn primary big" type="button">ЗАПУСТИТЬ КРАШ-ТЕСТ</button>
+            </footer>
+          </div>
+        </section>
+
+        <div id="result" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Отчёт краш-теста">
+          <div class="result-card">
+            <div class="kick-row">
+              <span class="kicker">ОТЧЁТ КРАШ-ТЕСТА</span>
+              <span class="serial">СЕРИЯ №<b id="rSerial">000</b></span>
+            </div>
+            <h2 id="resultTitle">ПРОТОТИП УНИЧТОЖЕН</h2>
+            <div id="resultSub" class="result-sub">СЕКТОР-01 // ФАЗА I</div>
+            <div id="resultBadge" class="result-badge hidden"></div>
+            <div class="metrics">
+              <div><span>ДАННЫЕ</span><b id="rData">+0</b></div>
+              <div><span>ВРЕМЯ</span><b id="rTime">00:00</b></div>
+              <div><span>NEAR MISS</span><b id="rGraze">0</b></div>
+              <div><span>УРОН БОССУ</span><b id="rDmg">0</b></div>
+            </div>
+            <p id="resultNote" class="result-note"></p>
+            <button id="toLabBtn" class="btn primary big" type="button">В ЛАБОРАТОРИЮ</button>
+          </div>
+        </div>
+
+        <div id="pause" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Пауза">
+          <div class="pause-card">
+            <div class="kicker">ТЕСТ ПРИОСТАНОВЛЕН</div>
+            <h2>ПАУЗА</h2>
+            <button id="resumeBtn" class="btn primary big" type="button">ПРОДОЛЖИТЬ</button>
+            <button id="abortBtn" class="btn ghost big" type="button">ЗАВЕРШИТЬ ТЕСТ</button>
+          </div>
+        </div>
+
+        <div id="rushDraft" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Бесплатный протокол БОСС-РАША">
+          <div class="rush-card">
+            <div class="kicker">БОСС-РАШ // ПЕРЕДЫШКА</div>
+            <h2>БЕСПЛАТНЫЙ ПРОТОКОЛ</h2>
+            <p id="rushDraftInfo">Следующий босс уже на подходе. Выберите один протокол — бой продолжится без возврата в лабораторию.</p>
+            <div id="rushDraftChoices" class="draft-grid"></div>
+          </div>
+        </div>
+
+        <div id="toast" class="toast hidden" aria-live="polite"></div>
+      </main>
+
+      <div class="frame-caption cap-bottom">SECTOR-01 // АВТОСОХРАНЕНИЕ ВКЛ</div>
+    </div>
+  </div>
+
+  <script src="upgrades.js"></script>
+  <script src="ai.js"></script>
+  <script src="boss.js"></script>
+  <script src="main.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
